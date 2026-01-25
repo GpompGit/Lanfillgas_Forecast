@@ -81,13 +81,15 @@ const inputData = {
         startCollectionYear: 2026,
         engineEfficiency: 0.35,
         ch4Fraction: 0.5,
-        flareAvailability: 0.95  // NEW: 95% availability factor
+        flareAvailability: 0.95,  // standard 90..95% availability factor
+        flareCombustionEfficiency: 0.99 // standard 99% efficiency with flue gas analyzer, otherwise if D:L <10 use 0.90
     },
     
     latitude: 42,                    // Gori coordinates
     meanAnnualTemperature: 13,       // NEW: Mean Annual Temperature (°C) - Required for climate zone
     precipitation: 500,              // mm/year (dry climate)
-    projectionYears: 20
+    projectionYears: 20,
+    modelCorrectionFactor: 1.0  // Optional theta value
 };
 
 console.log('Input Parameters:');
@@ -98,6 +100,7 @@ console.log(`  Precipitation: ${inputData.precipitation} mm/year`);
 console.log(`  Waste Period: ${wasteInputData[0].year} - ${wasteInputData[wasteInputData.length - 1].year}`);
 console.log(`  Total Waste: ${wasteInputData.reduce((sum, w) => sum + w.amount, 0).toLocaleString()} tonnes`);
 console.log(`  Collection Efficiency: ${inputData.collectionSystem.degreeCollectionPc}%\n`);
+console.log(`  Flare Combustion Efficiency: ${(inputData.collectionSystem.flareCombustionEfficiency * 100).toFixed(1)}%\n`);
 
 // ============================================================================
 // RUN CALCULATIONS
@@ -132,7 +135,8 @@ results.flareConfig = flareConfig;
 
 console.log('Calculating carbon credits...\n');
 
-const carbonCredits = pdfGenerator.calculateCarbonCredits(results.annual_results);
+const flareCombustionEfficiency = inputData.collectionSystem.flareCombustionEfficiency || 0.99;
+const carbonCredits = pdfGenerator.calculateCarbonCredits(results.annual_results, flareCombustionEfficiency);
 results.carbonCredits = carbonCredits;
 
 // ============================================================================
@@ -213,6 +217,7 @@ const projectInfo = {
     meanAnnualTemperature: 13,   // NEW: Mean Annual Temperature (°C)
     annualPrecipitation: 500,
     landfillMassHeight: 25,      // NEW: LMH for MCF calculation and PDF display
+    flareCombustionEfficiency: inputData.collectionSystem.flareCombustionEfficiency || 0.99,
     author: 'TrustVal GmbH',
     
     // NEW: Waste composition and parameters for table

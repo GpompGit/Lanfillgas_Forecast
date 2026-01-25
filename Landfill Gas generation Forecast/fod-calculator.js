@@ -101,7 +101,17 @@ const IPCC_CONSTANTS = {
     // Physical constants
     MOLECULAR_WEIGHT_RATIO: 16/12,  // CH4/C ratio (16g CH4 per 12g C)
     HOURS_PER_YEAR: 8760,           // 365 * 24
-    CH4_DENSITY: 0.717              // kg/Nm3 at standard conditions (0°C, 1 atm)
+    CH4_DENSITY: 0.717,              // kg/Nm3 at standard conditions (0°C, 1 atm)
+
+    // Model correction factor (default = 1.0)
+    // Source: IPCC Waste Model Excel Tool (optional user adjustment)
+    // Range: typically 0.5 - 1.5
+    // θ = 1.0 means no correction
+    // θ < 1.0 for conservative estimates
+    // θ > 1.0 if model underestimates
+    theta: 1.0  // Default: no correction "The model correction factor (θ) can be used to adjust the model
+                //results based on measured data or expert judgment. The default
+                //value of 1.0 means no correction is applied."
 };
 
 // ============================================================================
@@ -238,7 +248,7 @@ function calculateCH4_SingleDeposit(DDOCm, k, depositYear, currentYear, OX = IPC
     // First-Order Decay equation
     const CH4_generated = k * DDOCm * Math.exp(-k * timeDelta) * 
                           IPCC_CONSTANTS.MOLECULAR_WEIGHT_RATIO * 
-                          (1 - OX);
+                          (1 - OX)  * IPCC_CONSTANTS.theta;
     
     return CH4_generated;
 }

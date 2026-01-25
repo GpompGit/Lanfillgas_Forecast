@@ -237,10 +237,10 @@ function calculateCoveragePercent(annualFlared) {
 // CARBON CREDIT CALCULATIONS
 // ============================================================================
 
-function calculateCarbonCredits(annualFlared) {
-    const CH4_GWP = 25;
+function calculateCarbonCredits(annualFlared, flareCombustionEfficiency = 0.99) {
+    const CH4_GWP = 28;
     const CO2_GWP = 1;
-    const FLARE_EFFICIENCY = 0.99;
+    flareCombustionEfficiency;
     
     let totalCredits = 0;
     let annualCredits = [];
@@ -551,8 +551,10 @@ async function generatePDFReport(results, graphData, outputPath, projectInfo = {
     
     doc.text(`Methane Correction Factor (MCF): ${results.metadata.MCF}`, 30)
        .text(`Collection Efficiency: ${results.metadata.collection_efficiency_pc}%`, 30)
+       .text(`Model Correction Factor (θ): ${inputData.modelCorrectionFactor || 1.0}`, 30)
        .text(`Collection Start Year: ${results.metadata.collection_start_year}`, 30)
        .text(`Engine Efficiency: ${results.metadata.engine_efficiency_pc.toFixed(1)}%`, 30)
+       .text(`Flare Combustion Efficiency: ${((results.metadata.flareCombustionEfficiency || 0.99) * 100).toFixed(1)}%`, 30)
        .text(`Analysis Period: ${results.metadata.startYear} - ${results.metadata.projectionEndYear}`, 30)
        .moveDown(1);
     
