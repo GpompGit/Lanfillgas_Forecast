@@ -199,7 +199,7 @@ function calculateCoveragePercent(annualFlared) {
 function calculateCarbonCredits(annualFlared) {
     const CH4_GWP = 25;  // IPCC AR4 value
     const CO2_GWP = 1;
-    const FLARE_EFFICIENCY = 0.99;  // 99% destruction efficiency
+    const FLARE_EFFICIENCY = flareCombustionEfficiency;  // 99% destruction efficiency if nothing else specified
     
     let totalCredits = 0;
     let annualCredits = [];

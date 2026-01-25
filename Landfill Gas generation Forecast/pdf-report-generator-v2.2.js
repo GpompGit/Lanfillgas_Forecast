@@ -240,7 +240,7 @@ function calculateCoveragePercent(annualFlared) {
 function calculateCarbonCredits(annualFlared, flareCombustionEfficiency = 0.99) {
     const CH4_GWP = 28;
     const CO2_GWP = 1;
-    flareCombustionEfficiency;
+     const FLARE_EFFICIENCY = flareCombustionEfficiency;
     
     let totalCredits = 0;
     let annualCredits = [];
@@ -551,7 +551,7 @@ async function generatePDFReport(results, graphData, outputPath, projectInfo = {
     
     doc.text(`Methane Correction Factor (MCF): ${results.metadata.MCF}`, 30)
        .text(`Collection Efficiency: ${results.metadata.collection_efficiency_pc}%`, 30)
-       .text(`Model Correction Factor (θ): ${inputData.modelCorrectionFactor || 1.0}`, 30)
+       .text(`Model Correction Factor (Theta): ${projectInfo.modelCorrectionFactor || 1.0}`, 30)
        .text(`Collection Start Year: ${results.metadata.collection_start_year}`, 30)
        .text(`Engine Efficiency: ${results.metadata.engine_efficiency_pc.toFixed(1)}%`, 30)
        .text(`Flare Combustion Efficiency: ${((results.metadata.flareCombustionEfficiency || 0.99) * 100).toFixed(1)}%`, 30)
@@ -570,7 +570,7 @@ async function generatePDFReport(results, graphData, outputPath, projectInfo = {
         // Table
         const tableTop = doc.y;
         const colWidths = [150, 80, 80, 80];
-        const headers = ['Waste Type', 'Composition (%)', 'L (m³/Mg)', 'k (yr\u207B\u00B9)'];
+        const headers = ['Waste Type', 'Composition (%)', 'L (m³/Mg)', 'k (1/yr)'];
         
         doc.fontSize(9).font('Helvetica-Bold');
         let xPos = 30;
@@ -614,7 +614,7 @@ async function generatePDFReport(results, graphData, outputPath, projectInfo = {
        .text('Generated Landfill Gas:', 30)
        .font('Helvetica')
        .text(`Peak Generation: ${formatNumber(results.summary.peak_lfg_nm3h)} Nm³/h (Year ${results.summary.peak_year})`, 35)
-       .text(`Total CH\u2084: ${formatNumber(results.summary.total_ch4_tonnes)} tonnes`, 35)
+       .text(`Total CH4: ${formatNumber(results.summary.total_ch4_tonnes)} tonnes`, 35)
        .moveDown(0.4);
     
     doc.font('Helvetica-Bold')
@@ -702,7 +702,7 @@ async function generatePDFReport(results, graphData, outputPath, projectInfo = {
     // Table headers with background
     const tableTop = doc.y;
     const colWidths = [40, 45, 60, 60, 55, 55, 50, 55, 55];
-    const headers = ['Year', 'Waste\n(Mto)', 'Gen.\n(Nm³/h)', 'Collect.\n(Nm³/h)', 'Flared\n(Nm³/h)', 'Cum.Gas\n(M·Nm³)', 'Power\n(kW)', 'Energy\n(GWh)', 'Credits\n(tCO\u2082eq)'];
+    const headers = ['Year', 'Waste\n(Mto)', 'Gen.\n(Nm³/h)', 'Collect.\n(Nm³/h)', 'Flared\n(Nm³/h)', 'Cum.Gas\n(M·Nm³)', 'Power\n(kW)', 'Energy\n(GWh)', 'Credits\n(tCO₂eq)'];
     
     // Header background
     doc.rect(30, tableTop - 2, 505, 22).fillAndStroke('#003366', '#003366');
@@ -773,14 +773,14 @@ async function generatePDFReport(results, graphData, outputPath, projectInfo = {
     addPageHeader(doc, logoPath);
     doc.moveDown(2);
     
-    doc.fontSize(13)
+    doc.fontSize(8)
        .font('Helvetica-Bold')
        .fillColor('#003366')
        .text('Important Notice', 30, doc.y)
        .fillColor('#000000')
        .moveDown(1);
     
-    doc.fontSize(10)
+    doc.fontSize(8)
        .font('Helvetica')
        .text(
            'Simulation done by TrustVal GmbH. This gas production forecast is an estimate based on available data and standard modelling assumptions. Actual landfill gas generation may vary, and the results must be verified and refined through on-site sampling and gas extraction pumping trials. Accordingly, no liability is accepted for decisions made solely on the basis of this preliminary forecast.',

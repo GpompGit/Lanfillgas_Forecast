@@ -218,6 +218,7 @@ const projectInfo = {
     annualPrecipitation: 500,
     landfillMassHeight: 25,      // NEW: LMH for MCF calculation and PDF display
     flareCombustionEfficiency: inputData.collectionSystem.flareCombustionEfficiency || 0.99,
+    modelCorrectionFactor: inputData.modelCorrectionFactor || 1.0,
     author: 'TrustVal GmbH',
     
     // NEW: Waste composition and parameters for table
@@ -249,9 +250,13 @@ pdfGenerator.generatePDFReport(results, graphData, outputPath, projectInfo, logo
         console.log('═'.repeat(80) + '\n');
     })
     .catch(error => {
-        console.error('\n❌ ERROR:', error.message);
-        console.error('\nTroubleshooting:');
-        console.error('  1. Run: npm install');
-        console.error('  2. Logo is optional (PDF works without it)');
-        console.error('  3. Check file permissions\n');
-    });
+    console.error('\n❌ ERROR:', error.message);
+    console.error('\nFull error:');
+    console.error(error);  // Show the complete error
+    console.error('\nStack trace:');
+    console.error(error.stack);  // Show where it happened
+    console.error('\nTroubleshooting:');
+    console.error('  1. Run: npm install');
+    console.error('  2. Logo is optional (PDF works without it)');
+    console.error('  3. Check file permissions\n');
+});
