@@ -1,0 +1,32 @@
+{
+  "name": "landfill-gas-calculator",
+  "version": "2.0.0",
+  "description": "IPCC FOD Model Calculator for Landfill Gas Generation with Energy Analysis and PDF Reporting",
+  "main": "fod-calculator.js",
+  "scripts": {
+    "test": "node validation-tests.js",
+    "examples": "node examples.js",
+    "test-enhanced": "node test-enhanced.js",
+    "validate": "node manual-validation.js"
+  },
+  "keywords": [
+    "landfill",
+    "gas",
+    "methane",
+    "IPCC",
+    "FOD",
+    "greenhouse-gas",
+    "energy",
+    "carbon-credits"
+  ],
+  "author": "TrustVal GmbH",
+  "license": "MIT",
+  "dependencies": {
+    "pdfkit": "^0.13.0",
+    "chartjs-node-canvas": "^4.1.6"
+  },
+  "devDependencies": {},
+  "engines": {
+    "node": ">=14.0.0"
+  }
+}
