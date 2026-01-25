@@ -22,10 +22,9 @@
   "author": "TrustVal GmbH",
   "license": "MIT",
   "dependencies": {
-    "pdfkit": "^0.13.0",
-    "chartjs-node-canvas": "^4.1.6"
+    "chartjs-node-canvas": "^5.0.0",
+    "pdfkit": "^0.13.0"
   },
-  "devDependencies": {},
   "engines": {
     "node": ">=14.0.0"
   }

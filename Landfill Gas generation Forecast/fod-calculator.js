@@ -26,52 +26,53 @@ const IPCC_CONSTANTS = {
     },
     
     // Decay rate constant (k) values by climate and waste type
-    // Source: IPCC 2006, Table 3.3
+    // Source: IPCC 2006, Table 3.3 (page 3.17)
     // Units: yr^-1
     k_values: {
-        // Boreal and Temperate - Dry (<1000mm rainfall)
+        // Boreal and Temperate - Dry (MAP/PET < 1)
+        // CORRECTED: Previous values were wrong (using tropical values)
         dry_temperate: {
-            food_organic: 0.185,
-            paper_cardboard: 0.07,
-            wood: 0.035,
-            textiles: 0.07,
-            garden_park: 0.07,
-            nappies: 0.07,
-            rubber_leather: 0.07,
-            inert: 0.00  // No degradation
+            food_organic: 0.06,          // FIXED: was 0.185 (3x too high)
+            paper_cardboard: 0.04,       // FIXED: was 0.07 (1.75x too high)
+            wood: 0.02,                  // FIXED: was 0.035 (1.75x too high)
+            textiles: 0.04,              // FIXED: was 0.07 (1.75x too high)
+            garden_park: 0.05,           // FIXED: was 0.07 (1.4x too high)
+            nappies: 0.04,               // FIXED: was 0.07
+            rubber_leather: 0.04,        // FIXED: was 0.07
+            inert: 0.00                  // No degradation
         },
-        // Boreal and Temperate - Wet (>1000mm rainfall)
+        // Boreal and Temperate - Wet (MAP/PET > 1)
         wet_temperate: {
-            food_organic: 0.40,
-            paper_cardboard: 0.07,
-            wood: 0.035,
-            textiles: 0.07,
-            garden_park: 0.07,
-            nappies: 0.07,
-            rubber_leather: 0.07,
-            inert: 0.00  // No degradation
+            food_organic: 0.185,         // half-life ~4 years
+            paper_cardboard: 0.06,       // FIXED: was 0.07
+            wood: 0.03,                  // FIXED: was 0.035
+            textiles: 0.06,              // FIXED: was 0.07
+            garden_park: 0.10,           // FIXED: was 0.07
+            nappies: 0.06,               // FIXED: was 0.07
+            rubber_leather: 0.06,        // FIXED: was 0.07
+            inert: 0.00                  // No degradation
         },
-        // Tropical - Dry (<1000mm rainfall)
+        // Tropical - Dry (MAP < 1000mm)
         dry_tropical: {
-            food_organic: 0.185,
-            paper_cardboard: 0.07,
-            wood: 0.035,
-            textiles: 0.07,
-            garden_park: 0.17,
-            nappies: 0.07,
-            rubber_leather: 0.07,
-            inert: 0.00  // No degradation
+            food_organic: 0.085,         // FIXED: was 0.185
+            paper_cardboard: 0.045,      // FIXED: was 0.07
+            wood: 0.025,                 // FIXED: was 0.035
+            textiles: 0.045,             // FIXED: was 0.07
+            garden_park: 0.065,          // FIXED: was 0.17
+            nappies: 0.045,              // FIXED: was 0.07
+            rubber_leather: 0.045,       // FIXED: was 0.07
+            inert: 0.00                  // No degradation
         },
-        // Tropical - Wet (>1000mm rainfall)
+        // Tropical - Moist/Wet (MAP >= 1000mm)
         wet_tropical: {
-            food_organic: 0.40,
+            food_organic: 0.40,          // half-life ~2 years
             paper_cardboard: 0.07,
             wood: 0.035,
             textiles: 0.07,
             garden_park: 0.17,
             nappies: 0.07,
             rubber_leather: 0.07,
-            inert: 0.00  // No degradation
+            inert: 0.00                  // No degradation
         }
     },
     
@@ -108,19 +109,31 @@ const IPCC_CONSTANTS = {
 // ============================================================================
 
 /**
- * Determines climate zone based on location and precipitation
- * @param {number} latitude - Latitude of landfill location (-90 to 90)
- * @param {number} precipitation - Annual precipitation in mm
+ * Determines climate zone based on temperature and precipitation
+ * Following IPCC 2006 Guidelines, Volume 5, Chapter 3, Table 3.3
+ * 
+ * @param {number} temperature - Mean Annual Temperature (MAT) in °C
+ * @param {number} precipitation - Mean Annual Precipitation (MAP) in mm
  * @returns {string} Climate zone key for k_values lookup
  */
-function determineClimateZone(latitude, precipitation) {
-    const absLatitude = Math.abs(latitude);
-    const isWet = precipitation >= 1000;
-    const isTropical = absLatitude < 23.5; // Tropic of Cancer/Capricorn
+function determineClimateZone(temperature, precipitation) {
+    // IPCC classification uses Mean Annual Temperature (MAT)
+    // Tropical: MAT > 20°C
+    // Temperate/Boreal: MAT ≤ 20°C
+    const isTropical = temperature > 20;
     
     if (isTropical) {
+        // Tropical zones use absolute precipitation threshold
+        // Dry: MAP < 1000mm
+        // Moist/Wet: MAP ≥ 1000mm
+        const isWet = precipitation >= 1000;
         return isWet ? 'wet_tropical' : 'dry_tropical';
     } else {
+        // Temperate/Boreal zones use precipitation threshold
+        // Note: IPCC recommends MAP/PET ratio, but we use simplified threshold
+        // Dry: MAP < 1000mm (approximates MAP/PET < 1)
+        // Wet: MAP ≥ 1000mm (approximates MAP/PET > 1)
+        const isWet = precipitation >= 1000;
         return isWet ? 'wet_temperate' : 'dry_temperate';
     }
 }
@@ -331,6 +344,7 @@ function calculateLandfillGas(inputData) {
         wasteHistory,
         siteCharacteristics,
         latitude,
+        meanAnnualTemperature,  // NEW: Required for climate zone determination
         precipitation,
         projectionYears = 15
     } = inputData;
@@ -340,8 +354,12 @@ function calculateLandfillGas(inputData) {
         throw new Error('Waste history is required and cannot be empty');
     }
     
-    // Determine climate zone and get appropriate k values
-    const climateZone = determineClimateZone(latitude, precipitation);
+    if (meanAnnualTemperature === undefined) {
+        throw new Error('meanAnnualTemperature is required for climate zone determination');
+    }
+    
+    // Determine climate zone using temperature (IPCC method)
+    const climateZone = determineClimateZone(meanAnnualTemperature, precipitation);
     const kValues = IPCC_CONSTANTS.k_values[climateZone];
     
     // Determine MCF
