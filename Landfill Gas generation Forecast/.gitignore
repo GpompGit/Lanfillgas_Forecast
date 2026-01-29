@@ -1,0 +1,36 @@
+# Create .gitignore file
+@"
+# Dependencies
+node_modules/
+
+# Generated outputs
+*.pdf
+outputs/
+
+# Old versions (keep in local, not in Git)
+old versions/
+
+# Excel temporary files
+~$*.xlsx
+*.tmp
+
+# Logs
+*.log
+npm-debug.log*
+
+# OS files
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Environment
+.env
+.env.local
+
+"@ | Out-File -FilePath .gitignore -Encoding UTF8 -NoNewline
