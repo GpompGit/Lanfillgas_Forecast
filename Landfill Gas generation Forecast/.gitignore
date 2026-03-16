@@ -34,3 +34,6 @@ desktop.ini
 .env.local
 
 "@ | Out-File -FilePath .gitignore -Encoding UTF8 -NoNewline
+# IPCC Working Files
+IPCC Waste Model/
+

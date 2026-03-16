@@ -33,8 +33,7 @@ const IPCC_CONSTANTS = {
     STANDARD_PRESSURE_ATM: 1,
     HOURS_PER_YEAR: 8760,
     
-    // GWP values
-    CH4_GWP: 25,    // 100-year GWP for CH4
+    // GWP baseline
     CO2_GWP: 1,     // CO2 baseline
     
     // Default fractions
@@ -80,8 +79,7 @@ const DOC_VALUES = {
  * Units: 1/year
  * 
  * CRITICAL: These values have been corrected to match IPCC 2006 Table 3.3 exactly
- * Previous versions had incorrect values causing 2-3x overestimation
- */
+ *  */
 const k_VALUES = {
     wet_tropical: {
         food_organic: 0.185,
@@ -114,13 +112,13 @@ const k_VALUES = {
         inert: 0.0
     },
     dry_temperate: {
-        food_organic: 0.06,      // CORRECTED from 0.185
-        paper_cardboard: 0.04,   // CORRECTED from 0.07
-        wood: 0.02,              // CORRECTED from 0.035
-        textiles: 0.04,          // CORRECTED from 0.07
-        garden_park: 0.05,       // CORRECTED from 0.07
-        nappies: 0.04,           // CORRECTED from 0.07
-        rubber_leather: 0.04,    // CORRECTED from 0.07
+        food_organic: 0.06,      
+        paper_cardboard: 0.04,   
+        wood: 0.02,              
+        textiles: 0.04,          
+        garden_park: 0.05,       
+        nappies: 0.04,           
+        rubber_leather: 0.04,    
         inert: 0.0
     }
 };
@@ -128,14 +126,17 @@ const k_VALUES = {
 /**
  * MCF (Methane Correction Factor) by site management type
  * Source: IPCC 2006 Volume 5, Table 3.1
+ * 
+ * User selects ONE of these 4 classifications based on:
+ * - Controlled placement and compaction
+ * - Type of cover system
+ * - Gas collection system status (leakages)
  */
 const MCF_VALUES = {
-    managed_anaerobic_deep: 1.0,      // >5m depth, controlled
-    managed_anaerobic_shallow: 1.0,   // <5m depth, controlled
-    managed_semi_aerobic: 0.5,        // Semi-aerobic systems
-    unmanaged_deep: 0.8,              // >5m, uncontrolled
-    unmanaged_shallow: 0.4,           // <5m, uncontrolled
-    uncategorized: 0.6                // Default
+    managed_anaerobic: 1.0,      // Managed anaerobic (>5m): MCF = 1.0
+    managed_semi_aerobic: 0.5,   // Managed semi-aerobic (>5m): MCF = 0.5
+    unmanaged_deep: 0.8,         // Unmanaged deep (>5m): MCF = 0.8
+    unmanaged_shallow: 0.4       // Unmanaged shallow (<5m): MCF = 0.4
 };
 
 // ============================================================================
@@ -169,31 +170,39 @@ function determineClimateZone(latitude, precipitation, meanAnnualTemp = null) {
 }
 
 /**
- * Determine MCF based on site characteristics
+ * Get MCF based on user-selected management classification
  * 
- * @param {Object} siteCharacteristics
- * @param {number} siteCharacteristics.depth - Landfill depth in meters
- * @param {string} siteCharacteristics.coverType - 'daily', 'intermediate', 'final', or 'none'
- * @param {boolean} siteCharacteristics.gasCollection - Whether gas collection is implemented
- * @returns {number} MCF value between 0 and 1
+ * User must select ONE of these 4 IPCC classifications:
+ * - 'managed_anaerobic': Well-managed, controlled placement, good compaction, proper cover (MCF = 1.0)
+ * - 'managed_semi_aerobic': Semi-aerobic system like Fukuoka method (MCF = 0.5)
+ * - 'unmanaged_deep': Deep site (>5m) but uncontrolled waste placement (MCF = 0.8)
+ * - 'unmanaged_shallow': Shallow site (<5m), uncontrolled (MCF = 0.4)
+ * 
+ * @param {string} managementClassification - One of the 4 IPCC classifications
+ * @returns {number} MCF value between 0.4 and 1.0
  */
-function determineMCF(siteCharacteristics) {
-    const { depth, coverType, gasCollection } = siteCharacteristics;
+function getMCF(managementClassification) {
+    const mcf = MCF_VALUES[managementClassification];
     
-    const isManaged = (coverType === 'daily' || coverType === 'intermediate' || coverType === 'final');
-    const isDeep = depth > 5;
-    
-    if (isManaged && gasCollection) {
-        return MCF_VALUES.managed_anaerobic_deep;  // 1.0
-    } else if (isManaged && !gasCollection) {
-        return isDeep ? MCF_VALUES.managed_anaerobic_deep : MCF_VALUES.managed_anaerobic_shallow;
-    } else if (!isManaged && isDeep) {
-        return MCF_VALUES.unmanaged_deep;  // 0.8
-    } else if (!isManaged && !isDeep) {
-        return MCF_VALUES.unmanaged_shallow;  // 0.4
-    } else {
-        return MCF_VALUES.uncategorized;  // 0.6
+    if (mcf === undefined) {
+        throw new Error(`Invalid management classification: ${managementClassification}. Must be one of: managed_anaerobic, managed_semi_aerobic, unmanaged_deep, unmanaged_shallow`);
     }
+    
+    return mcf;
+}
+
+/**
+ * Get human-readable name for management classification
+ */
+function getMCFName(managementClassification) {
+    const names = {
+        managed_anaerobic: 'Managed Anaerobic (>5m)',
+        managed_semi_aerobic: 'Managed Semi-Aerobic (>5m)',
+        unmanaged_deep: 'Unmanaged Deep (>5m)',
+        unmanaged_shallow: 'Unmanaged Shallow (<5m)'
+    };
+    
+    return names[managementClassification] || managementClassification;
 }
 
 /**
@@ -259,10 +268,10 @@ function convertCH4ToNm3h(ch4TonnesPerYear) {
  * Convert CH4 to CO2 equivalent
  * 
  * @param {number} ch4Tonnes - CH4 in tonnes
- * @param {number} GWP - Global Warming Potential (default 25 for CH4)
+ * @param {number} GWP - Global Warming Potential (typically 25 or 28 for CH4)
  * @returns {number} CO2 equivalent in tonnes
  */
-function convertCH4ToCO2eq(ch4Tonnes, GWP = IPCC_CONSTANTS.CH4_GWP) {
+function convertCH4ToCO2eq(ch4Tonnes, GWP) {
     return ch4Tonnes * GWP;
 }
 
@@ -300,7 +309,8 @@ function calculateLandfillGas(inputData) {
     const { 
         location, 
         wasteData, 
-        siteCharacteristics, 
+        managementClassification,  // NEW: Direct IPCC classification selection
+        ch4GWP = 25,  // CH4 Global Warming Potential (100-year), default 25 if not specified
         collectionSystem,
         energySystem = {}  // NEW: Energy system parameters
     } = inputData;
@@ -312,8 +322,9 @@ function calculateLandfillGas(inputData) {
         location.meanAnnualTemperature || null
     );
     
-    // Determine MCF
-    const MCF = determineMCF(siteCharacteristics);
+    // Get MCF from user-selected classification
+    const MCF = getMCF(managementClassification);
+    const MCFName = getMCFName(managementClassification);
     
     // Get k values for this climate zone
     const k_values_zone = k_VALUES[climateZone];
@@ -337,7 +348,7 @@ function calculateLandfillGas(inputData) {
     const annualResults = [];
     const firstYear = Math.min(...wasteData.map(w => w.year));
     const lastYear = Math.max(...wasteData.map(w => w.year));
-    const projectionYears = 30;
+    const projectionYears = inputData.projectionYears !== undefined ? inputData.projectionYears : 15;
     const endYear = lastYear + projectionYears;
     
     for (let currentYear = firstYear; currentYear <= endYear; currentYear++) {
@@ -378,7 +389,7 @@ function calculateLandfillGas(inputData) {
         // Convert to different units
         const ch4_nm3h = convertCH4ToNm3h(totalCH4);
         const lfg_nm3h = ch4_nm3h / ch4Fraction;
-        const co2eq = convertCH4ToCO2eq(totalCH4);
+        const co2eq = convertCH4ToCO2eq(totalCH4, ch4GWP);
         
         // Collection system (if active)
         const isCollecting = currentYear >= collectionStartYear;
@@ -446,6 +457,9 @@ function calculateLandfillGas(inputData) {
         metadata: {
             climateZone,
             MCF,
+            MCFName,  // NEW: Human-readable MCF classification name
+            managementClassification,  // NEW: Store the classification key
+            ch4GWP,  // NEW: CH4 Global Warming Potential (configurable)
             collectionEfficiency_pc: collectionEfficiency * 100,
             collectionStartYear,
             ch4Fraction,
@@ -459,6 +473,7 @@ function calculateLandfillGas(inputData) {
             startYear: firstYear,
             endYear: lastYear,
             projectionEndYear: endYear,
+            projectionYears: projectionYears,
             totalWasteDeposited_tonnes: wasteData.reduce((sum, w) => sum + w.amount, 0)
         },
         totals: {
@@ -510,7 +525,8 @@ function extractGraphDataPowerEnergy(results) {
 module.exports = {
     calculateLandfillGas,
     determineClimateZone,
-    determineMCF,
+    getMCF,
+    getMCFName,
     calculateDDOCm,
     calculateCH4_SingleDeposit,
     convertCH4ToNm3h,

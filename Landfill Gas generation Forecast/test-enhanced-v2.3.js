@@ -25,16 +25,15 @@ console.log('═'.repeat(80));
 console.log('\nSetting up test scenario...');
 
 // Waste composition (percentages must sum to 100)
+// Based on actual Gori landfill characterization
 const wasteComposition = {
-    food_organic: 46,
-    paper_cardboard: 15,
-    wood: 2,
-    textiles: 4,
-    garden_park: 8,
-    nappies: 5,
-    rubber_leather: 2,
-    inert: 18
+    food_organic: 46.0,
+    paper_cardboard: 12.3,
+    wood: 1.1,
+    textiles: 5.1,
+    inert: 35.5
 };
+// Total: 100.0%
 
 // Annual waste deposits (2013-2026)
 const wasteDeposits = [
@@ -65,13 +64,16 @@ const inputData = {
         annualPrecipitation: 500    // mm/year (dry)
     },
     
-    siteCharacteristics: {
-        depth: 12,              // meters (> 5m = deep)
-        coverType: 'final',     // daily, intermediate, final, or none
-        gasCollection: true     // Gas collection system implemented
-    },
+    // NEW: Direct IPCC management classification selection
+    // Options: 'managed_anaerobic', 'managed_semi_aerobic', 'unmanaged_deep', 'unmanaged_shallow'
+    managementClassification: 'managed_anaerobic',  // MCF = 1.0
+    
+    // CH4 Global Warming Potential (100-year)
+    // IPCC AR4: 25, IPCC AR5: 28, IPCC AR6: 27.9
+    ch4GWP: 28,  // Using AR5 value for Georgia project
     
     wasteData: wasteDeposits,
+    projectionYears: 10,
     
     collectionSystem: {
         degreeCollectionPc: 50,           // 50% collection efficiency
@@ -123,7 +125,9 @@ console.log('\nRunning FOD calculation...');
 const results = enhancedCalc.calculateLandfillGas(inputData);
 
 console.log(`Climate Zone: ${results.metadata.climateZone}`);
+console.log(`Management Classification: ${results.metadata.MCFName}`);
 console.log(`MCF: ${results.metadata.MCF}`);
+console.log(`CH4 GWP (100-year): ${results.metadata.ch4GWP}`);
 console.log(`Blower Delta Pressure: ${results.metadata.blowerDeltaPressure_mbar} mbar`);
 
 // ============================================================================
@@ -201,6 +205,42 @@ console.log(`  Total Net Credits: ${carbonCredits.totalNetCredits.toFixed(0).toL
 console.log(`  Average Annual Credits: ${carbonCredits.avgAnnualCredits.toFixed(0).toLocaleString('en-US')} tonnes CO2eq/year`);
 
 // ============================================================================
+// EXPORT ANNUAL RESULTS TO CSV
+// ============================================================================
+
+console.log('\n\nExporting annual results to CSV...');
+
+const fs = require('fs');
+
+// Prepare CSV data with carbon credits
+const csvData = results.annual_results.map(row => {
+    const creditData = carbonCredits.annualCredits.find(c => c.year === row.year);
+    return {
+        Year: row.year,
+        'Waste (tonnes)': row.waste_deposited_tonnes,
+        'LFG (Nm3/h)': row.lfg_generated_nm3h.toFixed(0),
+        'Collectable (Nm3/h)': row.collectable_lfg_nm3h.toFixed(0),
+        'Flared (Nm3/h)': (row.flared_lfg_nm3h || 0).toFixed(0),
+        'Max Potential Power [kW]': row.power_potential_kW.toFixed(0),
+        'Blower (kW)': row.blower_power_kW.toFixed(1),
+        'Energy (MWh)': (row.electricity_potential_kWh / 1000).toFixed(0),
+        'Credits (tCO2eq)': (creditData?.net_carbon_credits_tco2eq || 0).toFixed(0)
+    };
+});
+
+// Create CSV content
+const csvHeaders = Object.keys(csvData[0]).join(',');
+const csvRows = csvData.map(row => Object.values(row).join(',')).join('\n');
+const csvContent = csvHeaders + '\n' + csvRows;
+
+// Write CSV file
+const csvPath = './landfill-gas-annual-results-v2.3.csv';
+fs.writeFileSync(csvPath, csvContent, 'utf8');
+
+console.log(`\n✓ CSV exported successfully: ${csvPath}`);
+console.log(`  Contains ${csvData.length} rows of annual data`);
+
+// ============================================================================
 // DISPLAY SAMPLE ANNUAL DATA
 // ============================================================================
 
@@ -245,6 +285,10 @@ const graphData = {
     powerEnergy: graphDataPowerEnergy
 };
 
+// Add flare config and carbon credits to results
+results.flareConfig = flareConfig;
+results.carbonCredits = carbonCredits;
+
 // ============================================================================
 // GET K VALUES AND L0 VALUES FOR PDF
 // ============================================================================
@@ -280,6 +324,10 @@ const projectInfo = {
     wasteComposition: wasteComposition,
     kValues: kValues,
     l0Values: l0Values,
+    // Management classification
+    managementClassification: results.metadata.managementClassification,
+    managementClassificationName: results.metadata.MCFName,
+    MCF: results.metadata.MCF,
     // Flare parameters
     flareAvailability: inputData.collectionSystem.flareAvailability,
     flareCombustionEfficiency: flareCombustionEfficiency,
