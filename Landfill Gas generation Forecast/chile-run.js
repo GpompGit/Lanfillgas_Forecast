@@ -57,6 +57,9 @@ function sizeFlareToPeak(annualResults, flareAvailability, creditingPeriod) {
 }
 
 function run(site, opts = {}) {
+    // `--pdf` on the command line works for the per-site entry points too
+    // (`node las-quilas.js --pdf`) without editing each site config.
+    if (opts.pdf === undefined) opts = { ...opts, pdf: process.argv.includes('--pdf') };
     const { inputData, wasteComposition, siteKey, siteLabel } = site;
 
     const results = enhancedCalc.calculateLandfillGas(inputData);
@@ -141,7 +144,120 @@ function run(site, opts = {}) {
     fs.writeFileSync(csvPath, header.join(',') + '\n' + lines.join('\n'), 'utf8');
     if (!opts.quiet) console.log(`\n  CSV: ${csvPath}`);
 
+    if (opts.pdf) {
+        summary.pdfPath = writePDF({ site, results, flareConfig, creditsInPeriod, rows, summary });
+    }
+
     return summary;
+}
+
+
+/**
+ * Emit the v2.3 engine's PDF report for a Chile site.
+ * Added 12.08.2026 — the 07.08 v3 run produced CSV + console output only, so no
+ * site had a citable forecast document to reference from the business-plan
+ * workbook (`Forecast!B3`). This reuses the engine's own generatePDFReport();
+ * neither engine core file is modified.
+ *
+ * Two shape adaptations are needed and both are deliberate:
+ *
+ * (1) FLARE CONFIG. The report expects the engine's optimizeFlareConfiguration()
+ *     shape. This runner deliberately does NOT use that function (see the note
+ *     at sizeFlareToPeak above — the engine's 85%-of-peak heuristic was
+ *     truncating the credited quantity at Las Quilas and Morrompulli). The
+ *     single flare sized to the full crediting-period peak is presented in the
+ *     report's shape so the document states the capacity the forecast actually
+ *     assumes.
+ *
+ * (2) CREDIT TOTALS restricted to the CREDITING PERIOD. calculateCarbonCredits()
+ *     totals across the whole projection horizon; the CSV, the business-plan
+ *     workbook and every quoted programme figure are crediting-period totals.
+ *     Passing lifetime totals would put a headline in the PDF that contradicts
+ *     the workbook it is cited from. Totals below are the same sums the CSV
+ *     carries, so PDF == CSV == workbook by construction.
+ *
+ * The headline is the ENGINE basis (gross), matching the workbook basis chosen
+ * for La Hormiga. The VMR0016-consistent figure — engine basis with the
+ * non-methodological biogenic-CO2 deduction added back, see chile-common.js
+ * note (2) — is printed to console alongside it and is NOT the headline.
+ */
+function writePDF({ site, results, flareConfig, creditsInPeriod, rows, summary }) {
+    const { inputData, wasteComposition, siteKey } = site;
+
+    const kValues = results.k_values;
+    const l0Values = {};
+    for (const [wt, doc] of Object.entries(enhancedCalc.DOC_VALUES)) {
+        l0Values[wt] = doc * 0.5 * 0.5 * (16 / 12);
+    }
+
+    const graphData = {
+        gasWaste: {
+            ...enhancedCalc.extractGraphDataGasWaste(results),
+            flared_lfg_nm3h: results.annual_results.map(r => r.flared_lfg_nm3h || 0)
+        },
+        powerEnergy: enhancedCalc.extractGraphDataPowerEnergy(results)
+    };
+
+    const sum = k => creditsInPeriod.reduce((s, c) => s + (c[k] || 0), 0);
+    const grossCP = sum('gross_carbon_credits_tco2eq');
+
+    results.flareConfig = {
+        flares: [{
+            capacity: flareConfig.capacity,
+            minFlow: flareConfig.minFlow,
+            activeYears: rows.map(r => r.year)
+        }],
+        totalCapacity: flareConfig.capacity,
+        averageCoverage: flareConfig.peak > 0
+            ? Math.min(1, flareConfig.capacity / flareConfig.peak) : 0
+    };
+
+    results.carbonCredits = {
+        indaApplied: false,                       // Article 6.2 — PACM INDA suppressed
+        totalRawCredits: sum('raw_carbon_credits_tco2eq'),
+        totalINDAadjustment: 0,
+        totalGrossCredits: grossCP,
+        blowerEmissionsDeduction: 0,              // flare-only, grid factor 0
+        totalNetCredits: grossCP,
+        avgAnnualCredits: creditsInPeriod.length ? grossCP / creditsInPeriod.length : 0,
+        annualCredits: creditsInPeriod
+    };
+
+    const projectInfo = {
+        landfillName: inputData.location.name,
+        location: inputData.location.country,
+        coordinates: { latitude: inputData.location.latitude,
+                       longitude: inputData.location.longitude },
+        meanAnnualTemperature: inputData.location.meanAnnualTemperature,
+        annualPrecipitation: inputData.location.annualPrecipitation,
+        author: 'TrustVal GmbH',
+        wasteComposition, kValues, l0Values,
+        managementClassification: results.metadata.managementClassification,
+        managementClassificationName: results.metadata.MCFName,
+        MCF: results.metadata.MCF,
+        flareAvailability: inputData.collectionSystem.flareAvailability,
+        flareCombustionEfficiency: inputData.collectionSystem.flareCombustionEfficiency,
+        creditingPeriod: inputData.creditingPeriod,
+        energyGenerationEnabled: inputData.energySystem.energyGeneration,
+        engineAvailability: inputData.energySystem.engineAvailability,
+        startYearElectricityProduction: inputData.energySystem.startYearElectricityProduction,
+        blowerDeltaPressure: results.metadata.blowerDeltaPressure_mbar,
+        gridMixGreyEmissions: inputData.energySystem.gridMixGreyEmissions
+    };
+
+    const NAME = { 'la-hormiga': 'LaHormiga', 'las-quilas': 'LasQuilas',
+                   'morrompulli': 'Morrompulli' };
+    const stamp = process.env.CHILE_PDF_DATE || '260812';
+    const pdfPath = path.join(OUT_DIR,
+        `${stamp}_TrustVal_${NAME[siteKey] || siteKey}-LFG-Forecast-v3.pdf`);
+
+    console.log(`\n  Generating PDF report...`);
+    console.log(`  Headline basis: ENGINE ${Math.round(grossCP).toLocaleString('en-US')} tCO2eq ` +
+                `(VMR0016-consistent ${Math.round(summary.vmr0016_credits).toLocaleString('en-US')} not used as headline)`);
+    return pdfGenerator.generatePDFReport(
+        results, graphData, pdfPath, projectInfo,
+        path.join(__dirname, 'trustval-logo.png')
+    ).then(() => { console.log(`  PDF: ${pdfPath}`); return pdfPath; });
 }
 
 function printSite(s) {
